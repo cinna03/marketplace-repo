@@ -178,6 +178,33 @@ export class UsersService {
     if (removed.count !== 1) throw new ApiError(404, 'NOT_FOUND', 'Address not found.');
   }
 
+  async askCamera(userId: string, sourceId: string) {
+    if (!/^\d{1,12}$/.test(sourceId)) {
+      throw new ApiError(400, 'INVALID_ARTWORK', 'That painting cannot be sent to the phone.');
+    }
+    const artwork = await this.prisma.catalogArtwork.findFirst({ where: { sourceId } });
+    if (!artwork) throw new ApiError(404, 'NOT_FOUND', 'That painting is not in the shop.');
+    await this.prisma.cameraHandoff.upsert({
+      where: { userId },
+      create: { userId, sourceId },
+      update: { sourceId, createdAt: new Date() },
+    });
+    return { sent: true };
+  }
+
+  async pendingCamera(userId: string) {
+    const freshAfter = new Date(Date.now() - 90_000);
+    const pending = await this.prisma.cameraHandoff.findFirst({
+      where: { userId, createdAt: { gte: freshAfter } },
+    });
+    return { sourceId: pending?.sourceId ?? null };
+  }
+
+  async claimCamera(userId: string, sourceId: string) {
+    await this.prisma.cameraHandoff.deleteMany({ where: { userId, sourceId } });
+    return { claimed: true };
+  }
+
   private async ownedAddress(userId: string, addressId: string) {
     const address = await this.prisma.address.findFirst({ where: { id: addressId, userId } });
     if (!address) throw new ApiError(404, 'NOT_FOUND', 'Address not found.');

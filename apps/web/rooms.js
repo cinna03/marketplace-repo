@@ -542,17 +542,10 @@ window.Rooms = {
     if (node) node.textContent = JSON.stringify(payload, null, 2);
     document.querySelector('#open-camera')?.addEventListener('click', (event) => {
       event.preventDefault();
-      const call = window.Unity && window.Unity.call;
-      if (typeof call === 'function') {
-        call(cameraHref);
-        return;
-      }
       const error = document.querySelector('#try-error');
-      if (!/iPhone|iPad|iPod/i.test(navigator.userAgent)) {
-        if (error) error.textContent = 'Open in camera runs in the Cinnarios app on the phone.';
-        return;
-      }
-      window.location.href = cameraHref;
+      Promise.resolve(window.Shop.openPieceInSpace(work.sourceId)).catch((failure) => {
+        if (error) error.textContent = failure.message;
+      });
     });
     document.querySelector('#share-try')?.addEventListener('click', async () => {
       const url = location.href;

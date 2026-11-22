@@ -75,6 +75,7 @@ model User {
   emailCodes       EmailCode[]
   savedPieces      SavedPiece[]
   wallTries        WallTry[]
+  cameraHandoff    CameraHandoff?
 
   @@map("users")
 }
@@ -219,6 +220,17 @@ model SavedPiece {
 
   @@id([userId, sourceId])
   @@map("saved_pieces")
+}
+
+/// One pending “open this on my phone” request for the signed-in account.
+model CameraHandoff {
+  userId    String   @id @map("user_id") @db.Uuid
+  sourceId  String   @map("source_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("camera_handoffs")
 }
 
 model WallTry {

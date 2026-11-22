@@ -531,12 +531,17 @@ async function openPieceInSpace(sourceId) {
     call(cameraHref);
     return;
   }
-  // A desktop browser would hand this address to Pilot, the old Mac build.
-  // The camera session only exists in the Cinnarios app on the phone.
-  if (!/iPhone|iPad|iPod/i.test(navigator.userAgent)) {
-    throw new Error('Open in camera runs in the Cinnarios app on the phone.');
+  // The phone's own browser can open the app directly. A laptop must not:
+  // that address belongs to this account's phone, not to whatever app is installed here.
+  if (/iPhone|iPod/.test(navigator.userAgent)) {
+    window.location.href = cameraHref;
+    return;
   }
-  window.location.href = cameraHref;
+  if (!signedIn()) {
+    throw new Error('Sign in here and on the phone with the same account, then open the camera again.');
+  }
+  await api('/me/camera', { method: 'POST', body: JSON.stringify({ sourceId: String(sourceId) }) });
+  throw new Error('Sent to the phone signed in as this account. Leave Cinnarios open on the shop.');
 }
 
 function backHref(from) {
@@ -873,4 +878,35 @@ window.addEventListener('hashchange', () => {
 session.restore().finally(() => {
   render();
   refreshCartCount();
+  watchAccountCamera();
 });
+
+// Only the Cinnarios app polls. A laptop signed in as the same account posts the painting,
+// and this phone claims it so another account's browser cannot open this camera.
+function watchAccountCamera() {
+  const call = window.Unity && window.Unity.call;
+  if (typeof call !== 'function') return;
+  let claiming = false;
+  setInterval(async () => {
+    const token = session.token();
+    if (!token || claiming) return;
+    try {
+      const headers = { Authorization: `Bearer ${token}` };
+      const pending = await fetch(API + '/me/camera', { headers, credentials: 'include' }).then((response) => response.ok ? response.json() : null);
+      if (!pending?.sourceId) return;
+      claiming = true;
+      const claimed = await fetch(API + '/me/camera/claim', {
+        method: 'POST',
+        headers: { ...headers, 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ sourceId: pending.sourceId }),
+      });
+      if (!claimed.ok) return;
+      call(`cinnarios-ar://try/${pending.sourceId}?api=${encodeURIComponent(location.origin)}`);
+    } catch {
+      // The next poll tries again. A failed claim leaves the request for this account.
+    } finally {
+      claiming = false;
+    }
+  }, 2000);
+}

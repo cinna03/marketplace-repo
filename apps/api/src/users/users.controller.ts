@@ -79,6 +79,21 @@ export class UsersController {
     return this.users.requestDeletion(user.id, request.ip);
   }
 
+  @Post('camera')
+  askCamera(@CurrentUser() user: RequestUser, @Body() body: { sourceId?: string }) {
+    return this.users.askCamera(user.id, String(body?.sourceId ?? ''));
+  }
+
+  @Get('camera')
+  pendingCamera(@CurrentUser() user: RequestUser) {
+    return this.users.pendingCamera(user.id);
+  }
+
+  @Post('camera/claim')
+  claimCamera(@CurrentUser() user: RequestUser, @Body() body: { sourceId?: string }) {
+    return this.users.claimCamera(user.id, String(body?.sourceId ?? ''));
+  }
+
   @Get('addresses')
   listAddresses(@CurrentUser() user: RequestUser) {
     return this.users.listAddresses(user.id);
