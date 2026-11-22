@@ -525,11 +525,16 @@ async function cameraApiOrigin() {
 
 async function openPieceInSpace(sourceId) {
   const apiOrigin = await cameraApiOrigin();
-  const cameraHref = `cinnarios://try/${sourceId}?api=${encodeURIComponent(apiOrigin)}`;
+  const cameraHref = `cinnarios-ar://try/${sourceId}?api=${encodeURIComponent(apiOrigin)}`;
   const call = window.Unity && window.Unity.call;
   if (typeof call === 'function') {
     call(cameraHref);
     return;
+  }
+  // A desktop browser would hand this address to Pilot, the old Mac build.
+  // The camera session only exists in the Cinnarios app on the phone.
+  if (!/iPhone|iPad|iPod/i.test(navigator.userAgent)) {
+    throw new Error('Open in camera runs in the Cinnarios app on the phone.');
   }
   window.location.href = cameraHref;
 }
@@ -651,7 +656,7 @@ async function renderTry(sourceId) {
     setPage('visit', work.title);
     const current = await loadConfidence(sourceId);
     const apiOrigin = await cameraApiOrigin();
-    const cameraHref = `cinnarios://try/${sourceId}?api=${encodeURIComponent(apiOrigin)}`;
+    const cameraHref = `cinnarios-ar://try/${sourceId}?api=${encodeURIComponent(apiOrigin)}`;
     place(`
       <article class="detail">
         <img src="${esc(work.imageUrl)}" alt="${esc(work.title)}" />
@@ -664,7 +669,7 @@ async function renderTry(sourceId) {
           <p>${esc(work.creditLine)}</p>
           <p>${esc(work.mediumDescription)}</p>
           <div class="actions">
-            <a class="button" id="open-camera" href="${esc(cameraHref)}">Open in camera</a>
+            <button type="button" class="button" id="open-camera">Open in camera</button>
           </div>
           <p class="note">This opens the wall on the phone. The question starts after the painting is locked.</p>
           <section class="block" id="decision" hidden>

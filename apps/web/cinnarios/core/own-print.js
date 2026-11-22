@@ -7,7 +7,7 @@
   const MAX_CM = 600;
   const MAX_PHOTO_BYTES = 25 * 1024 * 1024;
   const MAX_EDGE_PX = 2048;
-  const LINK_PREFIX = 'cinnarios://own/';
+  const LINK_PREFIX = 'cinnarios-ar://own/';
 
   class OwnPrint {
     constructor({ photo = null, widthCm = '', heightCm = '', name = '' } = {}) {
@@ -58,7 +58,7 @@
       });
     }
 
-    /** cinnarios://own/<photoId>?w=..&h=..&name=..&api=.. — what the phone app opens. */
+    /** cinnarios-ar://own/<photoId>?w=..&h=..&name=..&api=.. — what this phone app opens. */
     link(photoId, apiOrigin) {
       const query = new URLSearchParams({ w: String(Number(this.widthCm)), h: String(Number(this.heightCm)), api: apiOrigin });
       if (this.name.trim()) query.set('name', this.name.trim().slice(0, 80));
