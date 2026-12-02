@@ -151,8 +151,8 @@ export class AuthService {
     return { ...session, user: this.publicUser(user) };
   }
 
-  async sendVerifyCode(userId: string, email: string): Promise<void> {
-    await this.issueCode(userId, email, 'verify', 'Your Cinnarios code', (code) =>
+  async sendVerifyCode(userId: string, email: string): Promise<string | null> {
+    return this.issueCode(userId, email, 'verify', 'Your Cinnarios code', (code) =>
       `Your Cinnarios confirmation code is ${code}. It expires in 15 minutes. If you did not create an account, ignore this email.`,
     );
   }
@@ -162,10 +162,10 @@ export class AuthService {
     await this.prisma.user.update({ where: { id: userId }, data: { emailVerifiedAt: new Date() } });
   }
 
-  async forgotPassword(email: string): Promise<void> {
+  async forgotPassword(email: string): Promise<string | null> {
     const user = await this.prisma.user.findUnique({ where: { email } });
-    if (!user || user.status !== UserStatus.active) return;
-    await this.issueCode(user.id, user.email, 'reset', 'Reset your Cinnarios password', (code) =>
+    if (!user || user.status !== UserStatus.active) return null;
+    return this.issueCode(user.id, user.email, 'reset', 'Reset your Cinnarios password', (code) =>
       `Your Cinnarios password reset code is ${code}. It expires in 15 minutes. If you did not ask for this, ignore this email.`,
     );
   }
@@ -247,7 +247,15 @@ export class AuthService {
         expiresAt: new Date(Date.now() + 15 * 60 * 1000),
       },
     });
-    await this.mailer.send(email, subject, body(code));
+    try {
+      await this.mailer.send(email, subject, body(code));
+      return null;
+    } catch (error) {
+      if (error instanceof ApiError && error.code === 'MAIL_NOT_CONFIGURED' && this.config.get<string>('NODE_ENV') !== 'production') {
+        return code;
+      }
+      throw error;
+    }
   }
 
   private findLiveCode(userId: string, purpose: string, code: string) {

@@ -42,26 +42,26 @@ export class AuthController {
   @Post('register')
   @HttpCode(201)
   async register(
-    @Body(new ZodValidationPipe(registerSchema)) body: { email: string; password: string },
+    @Body(new ZodValidationPipe(registerSchema)) body: { email: string; password: string; client?: 'web' | 'native' },
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ) {
     const result = await this.auth.register(body.email, body.password, request.ip);
-    return this.present(response, result);
+    return this.present(response, result, body.client);
   }
 
   @Post('login')
   async login(
-    @Body(new ZodValidationPipe(loginSchema)) body: { email: string; password: string },
+    @Body(new ZodValidationPipe(loginSchema)) body: { email: string; password: string; client?: 'web' | 'native' },
     @Res({ passthrough: true }) response: Response,
   ) {
     const result = await this.auth.login(body.email, body.password);
-    return this.present(response, result);
+    return this.present(response, result, body.client);
   }
 
   @Post('refresh')
   async refresh(
-    @Body(new ZodValidationPipe(refreshSchema)) body: { refreshToken?: string },
+    @Body(new ZodValidationPipe(refreshSchema)) body: { refreshToken?: string; client?: 'web' | 'native' },
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ) {
@@ -73,6 +73,7 @@ export class AuthController {
       accessToken: session.accessToken,
       expiresIn: session.expiresIn,
       tokenType: 'Bearer' as const,
+      ...(body.client === 'native' ? { refreshToken: session.refreshToken } : {}),
     };
   }
 
@@ -89,18 +90,18 @@ export class AuthController {
 
   @Post('oauth/google')
   async google(
-    @Body(new ZodValidationPipe(oauthSchema)) body: { idToken: string },
+    @Body(new ZodValidationPipe(oauthSchema)) body: { idToken: string; client?: 'web' | 'native' },
     @Res({ passthrough: true }) response: Response,
   ) {
-    return this.present(response, await this.auth.signInWithProvider('google', body.idToken));
+    return this.present(response, await this.auth.signInWithProvider('google', body.idToken), body.client);
   }
 
   @Post('oauth/apple')
   async apple(
-    @Body(new ZodValidationPipe(oauthSchema)) body: { idToken: string },
+    @Body(new ZodValidationPipe(oauthSchema)) body: { idToken: string; client?: 'web' | 'native' },
     @Res({ passthrough: true }) response: Response,
   ) {
-    return this.present(response, await this.auth.signInWithProvider('apple', body.idToken));
+    return this.present(response, await this.auth.signInWithProvider('apple', body.idToken), body.client);
   }
 
   @Post('mfa/enroll')
@@ -122,11 +123,11 @@ export class AuthController {
 
   @Post('mfa/challenge')
   async challenge(
-    @Body(new ZodValidationPipe(mfaChallengeSchema)) body: { mfaToken: string; code: string },
+    @Body(new ZodValidationPipe(mfaChallengeSchema)) body: { mfaToken: string; code: string; client?: 'web' | 'native' },
     @Res({ passthrough: true }) response: Response,
   ) {
     const session = await this.auth.challengeMfa(body.mfaToken, body.code);
-    return this.present(response, session);
+    return this.present(response, session, body.client);
   }
 
   @Post('password/change')
@@ -145,8 +146,8 @@ export class AuthController {
   @HttpCode(202)
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   async sendEmailCode(@CurrentUser() user: RequestUser) {
-    await this.auth.sendVerifyCode(user.id, user.email);
-    return { message: 'A confirmation code is on the way.' };
+    const devCode = await this.auth.sendVerifyCode(user.id, user.email);
+    return { message: 'A confirmation code is on the way.', ...(devCode ? { devCode } : {}) };
   }
 
   @Post('email/confirm')
@@ -163,8 +164,8 @@ export class AuthController {
   @HttpCode(202)
   @Throttle({ default: { limit: 5, ttl: 60000 } })
   async forgot(@Body(new ZodValidationPipe(forgotPasswordSchema)) body: { email: string }) {
-    await this.auth.forgotPassword(body.email);
-    return { message: 'If an account exists for that email, a code is on the way.' };
+    const devCode = await this.auth.forgotPassword(body.email);
+    return { message: 'If an account exists for that email, a code is on the way.', ...(devCode ? { devCode } : {}) };
   }
 
   @Post('password/code')
@@ -186,10 +187,13 @@ export class AuthController {
   private present(
     response: Response,
     result: Awaited<ReturnType<AuthService['login']>>,
+    client?: 'web' | 'native',
   ) {
     if ('mfaRequired' in result) return result;
     this.setCookie(response, result.refreshToken);
-    return toPublicSession(result);
+    const session = toPublicSession(result);
+    if (client === 'native') return { ...session, refreshToken: result.refreshToken };
+    return session;
   }
 
   private setCookie(response: Response, refreshToken: string) {
