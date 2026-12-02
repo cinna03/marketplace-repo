@@ -1,122 +1,119 @@
 # Cinnarios
 
-**See it on your wall before it's yours.**
+Cinnarios is a shop for physical art prints, built for buyers in Kigali. A buyer reads the size the shop recorded, then hangs that print on their own wall in a phone camera before they decide.
 
-Cinnarios is an art shop built for buyers in Kigali. Every painting opens in the phone's camera at its real size, so a buyer can hang it on their own wall, step back, and decide with help before paying for a print.
+This repository is the **shop**: the web pages and the API. The camera is a separate Unity app, [cinna03/CP](https://github.com/cinna03/CP). The public shop is [https://cinnarios.onrender.com](https://cinnarios.onrender.com).
 
-This repository holds the **web shop** and its **API**. The augmented-reality camera is a separate Unity app ([cinna03/CP](https://github.com/cinna03/CP)). It serves these same web pages inside the phone and opens the camera when a buyer presses *Open in camera*.
+Capstone project, BSc Software Engineering (AR/VR), African Leadership University.
 
-> Capstone project, BSc Software Engineering (AR/VR), African Leadership University.
+## What a buyer can do
 
----
-
-## What the shop does
-
-| Page | What it is for |
+| Page | What it does |
 |---|---|
-| **Home** | Full-motion homepage: the headline inks in as you scroll, a deck of paintings fans out, and a ring of 24 works drifts into place. |
-| **Discover** | 18 paintings on a 3D diagonal line, each as different from the others as possible. The set changes every 3 hours and leans towards what the buyer has tried. |
-| **Search** | Spotlight-style search by artist, title, feel (*flowers*, *warm*, *gold*) or size (*large*, *wide*, *93x74*). |
-| **Painting page** | The work, its real size, *Open in camera*, and five paintings **similar in feel**, with tags saying why each was picked. |
-| **Try your own piece** | A buyer photographs a print they already own, enters its real size, and hangs it in the camera. Own prints can be tried but not bought. |
-| **Saved, Cart, Checkout** | Saved paintings with Undo; a simple cart with delivery by rider (Kigali or another province); checkout to a Rwandan address. |
-| **Account** | The buyer's tries on the wall and how each one ended, saved paintings, orders and delivery address. |
-| **Sign in / Create account** | A sliding blush panel, Google sign-in, Apple-style 6-digit code screens, and password reset. |
+| Home | The shop entrance. Paintings are public-domain works from the Met. |
+| Discover | A small set of paintings, chosen to differ from each other, refreshed on a three-hour cycle. |
+| Search | Artist, title, a word for the feel (*flowers*, *warm*), or a size (*large*, *93x74*). |
+| Painting | The work, its centimetres, the reproduction price, **Open in camera**, and five works filed as similar. |
+| Saved, cart, checkout | A cart and a delivery address. The order is stored as `awaiting_payment`. The shop does not ask for a card. |
+| Account | Saved paintings, wall tries, orders, and the delivery address. Delete account removes the account. |
+| Sign in | Email and password, Google sign-in, and a 6-digit email code for confirmation and password reset. |
+| Try your own piece | A shop page for a print the buyer already owns. The Unity app does not open that link, so it is not part of the camera session. |
 
-Every price is shown in **Rwandan francs** (1 USD = 1,477.385 RWF, National Bank of Rwanda average, 17 Nov 2026).
+Prices on the page are shown in Rwandan francs at a fixed rate of 1 USD = 1,477.385 RWF.
 
----
+## How the camera is reached
 
-## How it is built
+The laptop and the phone must be signed into the **same account**.
+
+1. **Open in camera** on a laptop sends `POST /v1/me/camera` with the painting’s numeric id.
+2. The API keeps **one row per account**, and only for **90 seconds**.
+3. The phone, inside the shop’s web view, reads `GET /v1/me/camera`, then `POST /v1/me/camera/claim`.
+4. The phone opens `cinnarios-ar://try/{sourceId}?api={shop origin}`. The older `cinnarios://try/` form is still accepted. The link carries the painting id and the shop address. It carries no password.
+5. The Unity app loads `GET /v1/integrations/ar/artworks/{sourceId}` and hangs a mesh at those centimetres. One centimetre is one hundredth of a metre, and that conversion happens in one place in the phone app.
+
+An id that is not digits is refused. An id that is not in the catalogue is refused. A request with no sign-in is refused.
+
+On an iPhone, Safari can open the custom link directly. A desktop browser must not navigate to it. That is why the laptop uses the account row.
+
+## Price, privacy, and the order
+
+The reproduction price is **150 USD plus 400 USD per square metre**, rounded to the nearest 10 USD, and stored in cents. A 60 × 80 cm print is 340 USD, which is 34,000 cents.
+
+Passwords are hashed with **Argon2id**. Street and phone are encrypted with **AES-256-GCM** before they are stored. Sign-in uses a **JWT**. The website keeps its refresh token in an httpOnly cookie.
+
+An order copies the painting’s id, centimetres, and unit price onto the order line. That line does not point back at the catalogue, so a later change to the catalogue does not rewrite the order. Checkout does not collect a card number. A demonstration payment endpoint can mark an outcome. It does not charge anyone.
+
+Deleting an account removes the user, the orders, and the cart. The audit line records that an account was deleted. It does not keep the person’s name.
+
+## Repository map
 
 ```
 marketplace-repo/
-├── apps/
-│   ├── api/                 NestJS API (port 3001, prefix /v1), Prisma + PostgreSQL
-│   │   ├── src/auth/        sign-in, tokens, Google OAuth, password reset
-│   │   ├── src/catalog/     Met open-access catalogue, sizes and prices
-│   │   ├── src/profiles/    buyer profile and the try-on journey
-│   │   ├── src/shop/        cart, checkout, orders
-│   │   └── prisma/          schema, migrations, seed
-│   └── web/                 the shop (vanilla JavaScript, no build step)
-│       ├── index.html, app.js, rooms.js, styles.css
-│       └── cinnarios/
-│           ├── core/        logic with no page drawing (ranking, search, rules)
-│           └── ui/          one class per page or component
-└── packages/contracts/      shared request schemas (Zod), used by the API
+├── apps/api/                 NestJS 11, prefix /v1, Prisma, PostgreSQL
+│   ├── src/auth/             register, login, refresh, Google, password reset
+│   ├── src/catalog/          Met catalogue, sizes, the area price
+│   ├── src/users/            account, addresses, camera handoff, deletion
+│   ├── src/shop/             cart, checkout, orders
+│   └── prisma/               schema, migrations, seed
+├── apps/web/                 the shop pages, no build step
+│   ├── index.html, app.js
+│   └── cinnarios/
+│       ├── core/             ranking, search, discovery, delivery, own-print checks
+│       └── ui/               one class per page
+└── packages/contracts/       Zod schemas shared with the API
 ```
 
-### The web shop's modules
+`app.js` is the router. It loads data and passes actions into the page classes. A page draws its own markup. It does not call the API on its own.
 
-The shop is split by responsibility. Each file holds one class:
+The API is organised as NestJS modules. A controller takes the HTTP request, a service holds the rule, and Prisma reads and writes Postgres. Account routes sit behind `JwtAuthGuard`.
 
-- **`core/`** is the logic.
-  - `similarity.js`: *Similar in feel*.
-  - `search.js`: search scoring.
-  - `discovery.js`: the Discover picks.
-  - `delivery.js`: rider prices.
-  - `own-print.js`: own-print checks.
-  - `password-strength.js`: the new-password check.
-  - `demo-code.js`: the placeholder code.
-- **`ui/`** draws pages. Each page class (`SearchPage`, `CartPage`, `AccountPage` and the rest) only draws markup and wires its own buttons. API calls are passed in as *actions*, so no page talks to the server or to browser storage directly.
-- **`app.js`** is the router. It loads data, builds the right page and hands it its actions.
+## Rules worth reading
 
-### Algorithms worth knowing about
-
-| Where | What it does |
+| File | Rule |
 |---|---|
-| `core/discovery.js` | **Farthest-point sampling.** Starting from one painting, each next pick is the painting most different from those already chosen (artist, subject, colour, mood, shape, size band). A seeded random generator keyed to the 3-hour block gives everyone the same set until it changes; a buyer's tries then tilt it. |
-| `core/similarity.js` | **Weighted similarity ranking.** Subject 4, mood 3, colour 3, artist 1.5, shape 1, plus closeness in wall area. The top five come with their reasons. |
-| `core/search.js` | **Token scoring.** Every word typed must match. Artist 5, title word 4, feel 3, size 2. Results sort by the total. |
-| `ui/discover-gallery.js`, `ui/motion.js` | **Smoothing with linear interpolation.** One animation loop eases each value towards its target every frame. Each scroll effect is a subclass of `Effect` with its own `draw()`. |
-| `ui/code-input.js` | **A small state machine** for the 6-digit code: idle → checking → ok, or idle → checking → error → idle. |
-| `app.js` | **Cancelled reads.** Leaving a page aborts its pending requests, so a slow page can never replace the one you are on. |
+| `apps/web/cinnarios/core/discovery.js` | Farthest-point sampling. Each next painting is the one most different from those already chosen. A seed tied to the current three-hour block keeps the set stable, then the buyer’s tries tilt it. |
+| `apps/web/cinnarios/core/similarity.js` | Weighted rank for “similar in feel”: subject, mood, colour, artist, shape, and closeness in wall area. The top five keep their reasons. |
+| `apps/web/cinnarios/core/search.js` | Every word typed must match. Artist, title, feel, and size carry different weights. |
+| `apps/api/src/catalog/met/area-pricing.ts` | The same 150 + 400 price as the phone. |
+| `apps/api/src/users/users.service.ts` | The 90-second camera row, one per account. |
+| `apps/api/src/common/crypto/` | Argon2id passwords and AES-256-GCM for street and phone. |
 
-Motion respects **Reduce Motion**: everything is shown at rest.
+Subject, colour, and mood are the shop’s own filing. They are used to compare works. They are not a measurement of the paint. The colour guide used on the phone covers a small set of source ids. Size and price use the whole catalogue.
 
----
+## Run it locally
 
-## Running it locally
-
-**You need:** Node.js 22 or newer, and Docker Desktop for the database.
+You need Node.js 22 or newer, and Docker for Postgres.
 
 ```bash
-# 1. Install
 npm install
-
-# 2. Settings: copy the example and fill in the secrets it describes
 cp .env.example apps/api/.env
+```
 
-# 3. Database
+Fill `JWT_ACCESS_SECRET` and `PII_ENCRYPTION_KEY` in `apps/api/.env`. Each wants 32 bytes of base64. The comment at the top of `.env.example` shows a one-line generator. Leave the Firebase and SMTP values empty until you have those accounts. The shop still runs. Wall-photo upload and outbound email wait until they are set.
+
+```bash
 docker compose up -d
 cd apps/api
 npx prisma migrate deploy
 npx prisma db seed
-npx tsx src/catalog/sync-curated.ts   # imports the curated paintings from The Met (needs internet)
+npx tsx src/catalog/sync-curated.ts
 cd ../..
+```
 
-# 4. Start the API (terminal 1) and the shop (terminal 2)
+`sync-curated.ts` needs the network. It loads the curated Met works.
+
+In one terminal, start the API. In another, start the pages.
+
+```bash
 npm run dev
 node apps/web/server.mjs
 ```
 
-Open **http://localhost:3000**. The first time, press Cmd+Shift+R (Ctrl+Shift+R on Windows) so the browser loads the newest pages.
+Open [http://localhost:3000](http://localhost:3000). The API listens on port 3001 at `/v1`.
 
-### Database and wall photos
+`docker compose up` can also build the combined image, which serves the pages and the API together on port 8080. That image is Debian-based and installs OpenSSL so Prisma can open Postgres. Set `WEB_ROOT` only when one process serves both. Local development leaves `WEB_ROOT` empty.
 
-The API is a Postgres client. Locally that database is on this computer. On the public shop it can be a [Supabase](https://supabase.com) database: set `DATABASE_URL` to Supabase's pooler address and `DIRECT_URL` to the direct address (port 5432). Sign-in stays in this API.
-
-A signed-in buyer can upload a wall photo with `POST /v1/me/wall-photos`. The file is stored in Firebase Storage when `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` and `FIREBASE_STORAGE_BUCKET` are set. Until they are set, that upload answers that photos are not connected yet. The rest of the shop keeps working.
-
-### Email
-
-Confirmation and password reset send a 6-digit code to the account email. Set `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `SMTP_FROM` in `apps/api/.env`. Signing out keeps the account. Only **Delete account** removes it.
-
-### Trying it on a phone
-
-The shop prints its network address when it starts (`WEB_READY http://<your-ip>:3000`). The camera itself runs in the Unity app; see [cinna03/CP](https://github.com/cinna03/CP).
-
----
+On the public host, the first request after the service has been idle waits while the host wakes. Later requests return in about a second.
 
 ## Tests
 
@@ -124,10 +121,14 @@ The shop prints its network address when it starts (`WEB_READY http://<your-ip>:
 npm test
 ```
 
-This runs the API's unit tests: sign-in, tokens, two-step codes, OAuth claims, Met measurements and pricing, and the confidence record.
+The API suite does not use a live database. Prisma is replaced in the tests. The cases cover sign-in and tokens, Argon2id, AES-256-GCM, Met public-domain mapping, the area price, account export, and the camera handoff.
 
----
+The camera cases check four rules: a non-numeric id is refused and nothing is stored, an unknown painting is refused, one row is kept for the signed-in account, and a row older than 90 seconds is hidden. A further case runs the account routes and the service together, from a bad id through send, read, and claim.
 
-## About the paintings
+The phone’s rule tests live in the Unity project, not in this repository.
 
-Works shown come from **The Metropolitan Museum of Art's open-access collection** and are listed as demonstrations. Sizes are the museum's own centimetres. A painting's subject, colour and mood are the shop's own filing, used to compare paintings, not a reading of the work.
+## Paintings and credits
+
+The works are from The Metropolitan Museum of Art’s open-access collection and are shown as demonstrations. Sizes are the museum’s centimetres. When the museum’s image host answers the phone with a block page, the Unity app loads the same photograph from Wikimedia Commons.
+
+NestJS, Prisma, hash-wasm, and the page code are used under their own licences. This repository does not add a separate licence file.
